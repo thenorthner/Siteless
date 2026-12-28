@@ -1,0 +1,17 @@
+{
+  "name": "siteless",
+  "version": "1.0.0",
+  "description": "Find local businesses without websites and track outreach to them.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

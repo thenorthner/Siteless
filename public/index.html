@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siteless</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <strong class="brand">Siteless</strong>
+  <nav aria-label="Main">
+    <button data-view="find" aria-current="page">Find businesses</button>
+    <button data-view="saved">My leads <span id="savedCount"></span></button>
+    <button data-view="settings">Settings</button>
+  </nav>
+  <span id="usage" class="muted"></span>
+</header>
+
+<main>
+  <section id="view-find">
+    <form id="searchForm" class="search">
+      <label class="grow">Niche
+        <select id="niche" required></select>
+      </label>
+      <label class="grow" id="customWrap" hidden>Type your niche
+        <input id="custom" maxlength="80" placeholder="e.g. solar panel installer">
+      </label>
+      <label class="grow2">Location
+        <input id="location" required maxlength="200" placeholder="e.g. Sanjauli, Shimla" autocomplete="off">
+      </label>
+      <label>Area
+        <select id="radius">
+          <option value="">Whole place</option><option value="1">Within 1 km</option><option value="2">Within 2 km</option>
+          <option value="5">Within 5 km</option><option value="10">Within 10 km</option><option value="25">Within 25 km</option>
+        </select>
+      </label>
+      <label id="depthWrap">Depth
+        <select id="depth">
+          <option value="quick">Quick (about 40)</option>
+          <option value="standard" selected>Standard</option>
+          <option value="deep">Deep (takes minutes)</option>
+        </select>
+      </label>
+      <label>Source
+        <select id="source"><option value="maps">Google Maps</option><option value="osm">OpenStreetMap</option><option value="google" id="apiOption">Google API (your key)</option></select>
+      </label>
+      <button class="primary" id="go">Search</button>
+    </form>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="results" hidden>
+      <div class="filters">
+        <div class="seg" id="siteFilter" role="group" aria-label="Website"></div>
+        <label class="check"><input type="checkbox" id="fPhone" checked> Has phone</label>
+        <label class="check"><input type="checkbox" id="fHide"> Hide saved</label>
+        <label class="inline">Rating <select id="fRating"><option value="0">Any</option><option value="3.5">3.5+</option><option value="4">4.0+</option><option value="4.5">4.5+</option></select></label>
+        <label class="inline" id="reviewsWrap">Reviews <select id="fReviews"><option value="0">Any</option><option value="10">10+</option><option value="50">50+</option><option value="200">200+</option></select></label>
+        <input id="fText" type="search" placeholder="Filter by name or address" aria-label="Filter by name or address">
+      </div>
+      <div class="tablewrap"><table><thead><tr id="heads"></tr></thead><tbody id="rows"></tbody></table></div>
+      <p id="empty" class="muted pad" hidden>No businesses match these filters.</p>
+      <p id="attribution" class="muted"></p>
+    </div>
+  </section>
+
+  <section id="view-saved" hidden>
+    <div class="bar"><h1>My leads</h1><div class="seg" id="statusFilter" role="group" aria-label="Status"></div><a class="button" href="/api/leads.csv">Download CSV</a></div>
+    <div id="savedList"></div>
+  </section>
+
+  <section id="view-settings" hidden>
+    <form id="settingsForm" class="settings">
+      <h1>Settings</h1>
+      <fieldset>
+        <legend>WhatsApp message</legend>
+        <label>Your name <input id="myName" maxlength="80"></label>
+        <label>Message <textarea id="template" rows="9" maxlength="2000"></textarea></label>
+        <p class="muted">Filled in for each business: <code>{name}</code> <code>{rating_line}</code> <code>{category}</code> <code>{my_name}</code>. You always review and send it yourself.</p>
+        <button type="button" id="resetTemplate" class="link">Use the default message</button>
+      </fieldset>
+      <fieldset>
+        <legend>Google key (optional)</legend>
+        <p>Searching works without a key. Add one only if you want the number of reviews for every business.</p>
+        <p id="keyState"></p>
+        <ol>
+          <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create a project and add a billing account.</li>
+          <li>Enable <a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">Places API (New)</a>.</li>
+          <li>Under <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, create an API key and restrict it to Places API (New).</li>
+          <li>Paste it here. It is saved only on this computer.</li>
+        </ol>
+        <label>API key <input id="apiKey" type="password" autocomplete="off" spellcheck="false"></label>
+        <button type="button" id="removeKey" class="link" hidden>Remove saved key</button>
+      </fieldset>
+      <fieldset>
+        <legend>Monthly limit for the key</legend>
+        <label>Stop after this many Google requests <input id="monthlyLimit" type="number" min="0" max="100000" required></label>
+        <p class="muted">Applied separately to searches and to opening saved leads. Google's free allowance for each is 1,000 a month, or 7,000 with an Indian billing account (<a href="https://developers.google.com/maps/billing-and-pricing/pricing-india" target="_blank" rel="noopener">check current prices</a>). Only requests made by this app are counted.</p>
+      </fieldset>
+      <button class="primary">Save settings</button> <span id="settingsMsg" role="status"></span>
+    </form>
+  </section>
+</main>
+
+<dialog id="detail" aria-labelledby="dName"><div id="detailBody"></div></dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
