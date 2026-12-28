@@ -77,6 +77,29 @@ test('store hides the key, enforces the limit and keeps only the ID of Google le
   assert.throws(() => s.saveLead('__proto__', {}));
   assert.throws(() => s.saveLead('g:fake_place_0001', { status: 'nope' }));
 });
+test('keeps call history, corrects a quick mis-click and survives a restart', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'siteless-')), 'db.json');
+  const s = new Store(file), key = 'm:fake_place_0002';
+  s.saveLead(key, { log: { outcome: 'won', quick: true } });
+  s.saveLead(key, { log: { outcome: 'no-answer', quick: true }, followUp: '2030-01-01' });
+  s.saveLead(key, { log: { outcome: 'waiting', note: 'Will ask partner' }, followUp: '2030-01-04' });
+  s.saveLead(key, { log: { outcome: 'no-answer' }, followUp: '2030-01-05' });
+  const back = new Store(file).leads()[0];
+  assert.deepEqual(back.log.map(x => [x.outcome, x.note]), [['waiting', 'Will ask partner'], ['no-answer', '']]);
+  assert.equal(back.status, 'no-answer');
+  assert.equal(back.followUp, '2030-01-05');
+  assert.equal(s.saveLead(key, { log: { outcome: 'not-interested' } }).followUp, '');
+  assert.throws(() => s.saveLead(key, { log: { outcome: 'nope' } }));
+});
+test('remembers result lists, and an unfinished repeat drops nothing', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'siteless-')), 'db.json');
+  const s = new Store(file), list = (...k) => ({ id: 'a', items: k.map(key => ({ key })) });
+  s.saveSearch(list('1', '2'), true);
+  s.saveSearch(list('2', '3'), false);
+  assert.deepEqual(new Store(file).search('a').items.map(i => i.key), ['1', '2', '3']);
+  s.saveSearch(list('4'), true);
+  assert.deepEqual(s.searches().map(x => x.count), [1]);
+});
 test('reads businesses out of nested Google Maps data', async () => {
   const { readPlaces, toLead } = await import('../lib/maps.js');
   const place = (id, web, extra) => { const p = Array(204).fill(null); p[4] = [,,,,,,, 4.6]; p[7] = web && [web]; p[9] = [null, null, 31.1, 77.1];

@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -9,11 +10,14 @@ import { geocode, searchArea } from './lib/geo.js';
 import { mapsLink, placeDetails, searchGoogle } from './lib/google.js';
 import { searchMaps } from './lib/maps.js';
 import { searchOsm } from './lib/osm.js';
-import { STATUSES, Store } from './lib/store.js';
+import { adoptOldData, STATUSES, Store } from './lib/store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4680);
-const store = new Store(path.join(process.env.DATA_DIR || path.join(ROOT, 'data'), 'siteless.json'));
+// Kept in the home folder, so deleting or re-downloading the app does not delete the leads.
+const DATA_FILE = path.join(process.env.DATA_DIR || path.join(os.homedir(), '.siteless'), 'siteless.json');
+if (!process.env.DATA_DIR) adoptOldData(path.join(ROOT, 'data', 'siteless.json'), DATA_FILE);
+const store = new Store(DATA_FILE);
 const DEPTHS = { quick: 3, standard: 15, deep: 45 };
 const RADII = [1, 2, 5, 10, 25];
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
@@ -50,8 +54,14 @@ async function search(req, res) {
   const abort = new AbortController();
   res.on('close', () => abort.abort());
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
-  const send = o => { if (!res.destroyed) res.write(JSON.stringify(o) + '\n'); };
-  send({ type: 'area', name: centre.name, index, options: places.map(p => p.name), clamped: area.clamped, radiusKm: area.radiusKm });
+  const found = []; let complete = false, stopped = null;
+  const send = o => {
+    if (o.type === 'batch') found.push(...o.items);
+    if (o.type === 'done') { complete = !abort.signal.aborted; stopped = o.stopped; }
+    if (!res.destroyed) res.write(JSON.stringify(o) + '\n');
+  };
+  const meta = { name: centre.name, index, options: places.map(p => p.name), clamped: area.clamped, radiusKm: area.radiusKm };
+  send({ type: 'area', ...meta });
   try {
     if (google) {
       const out = await searchGoogle({
@@ -75,6 +85,14 @@ async function search(req, res) {
       send({ type: 'error', message: e instanceof UserError ? e.message : 'Something went wrong during the search.', usage: store.usage() });
     }
   }
+  // The Places API does not allow keeping its results, so only the other sources are remembered.
+  if (!google && found.length) {
+    const custom = input.niche === 'custom' ? String(input.custom).trim().slice(0, 80) : '';
+    const source = input.source === 'osm' ? 'osm' : 'maps';
+    store.saveSearch({ id: JSON.stringify([input.niche, custom.toLowerCase(), centre.name, radius, source]),
+      form: { niche: input.niche, custom, location, radius: radius ?? '', depth: input.depth, source },
+      meta: { ...meta, niche: custom || niche.label, source, stopped: complete ? stopped : 'early' }, items: found }, complete);
+  }
   res.end();
 }
 
@@ -85,8 +103,8 @@ function csv(res) {
     if (/^[=+\-@\t\r]/.test(s) && !/^\+[\d\s()-]+$/.test(s)) s = `'${s}`;
     return `"${s.replaceAll('"', '""')}"`;
   };
-  const head = ['Status', 'Niche', 'Area', 'Contact name', 'Contact phone', 'Follow-up', 'Notes', 'Business', 'Phone', 'Rating', 'Website', 'Address', 'Map link', 'Saved'];
-  const rows = store.leads().map(l => [l.status, l.niche, l.area, l.contactName, l.contactPhone, l.followUp, l.notes,
+  const head = ['Status', 'Niche', 'Area', 'Contact name', 'Contact phone', 'Follow-up', 'Times contacted', 'Last contacted', 'Last reply', 'Notes', 'Business', 'Phone', 'Rating', 'Website', 'Address', 'Map link', 'Saved'];
+  const rows = store.leads().map(l => [l.status, l.niche, l.area, l.contactName, l.contactPhone, l.followUp, l.log?.length ?? 0, l.log?.at(-1)?.at.slice(0, 10), l.log?.findLast(x => x.note)?.note, l.notes,
     l.snapshot?.name, l.snapshot?.phone, l.snapshot?.rating, l.snapshot?.website?.label, l.snapshot?.address, l.snapshot?.mapsUrl ?? mapsLink(l.key.slice(2)), l.savedAt.slice(0, 10)]);
   res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="siteless-leads.csv"' });
   res.end('\uFEFF' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n'));
@@ -107,7 +125,12 @@ async function handle(req, res) {
   switch (route) {
     case 'GET /api/state': return json(res, 200, {
       niches: NICHE_GROUPS.map(g => ({ group: g.group, items: g.items.map(i => ({ id: i.id, label: i.label, osm: i.osm.length > 0 })) })),
-      settings: store.settings(), usage: store.usage(), leads: store.leads(), statuses: STATUSES });
+      settings: store.settings(), usage: store.usage(), leads: store.leads(), statuses: STATUSES, searches: store.searches() });
+    case 'POST /api/searches/open': {
+      const s = store.search((await readBody(req)).id);
+      if (!s) throw new UserError('That search is no longer saved. Search again.', 404);
+      return json(res, 200, { search: s });
+    }
     case 'POST /api/search': return search(req, res);
     case 'POST /api/settings': store.updateSettings(await readBody(req)); return json(res, 200, { settings: store.settings(), usage: store.usage() });
     case 'POST /api/leads': { const b = await readBody(req); return json(res, 200, { lead: store.saveLead(b.key, b) }); }

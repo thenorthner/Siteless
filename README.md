@@ -38,9 +38,15 @@ Checked on 28 December 2026: 7,000 free searches a month with an Indian billing 
 | up to 15 | More reviews |
 | up to 10 | Rating of 3.5 or higher |
 
+## Tracking calls
+
+Every business in the results has a **Call result**: No answer, Call later, Will get back to me, Message sent, Interested, Became a client, Not interested or Wrong number. Choosing one saves it at once, adds it to that business's history and suggests a follow-up date you can change. **Add reply** records what they said.
+
+**My leads** collects everyone you contacted; **Due now** lists follow-ups for today or earlier. The same business shows its call result again in later searches from the same source, and your last list reopens when you reload.
+
 ## Your data
 
-Everything is in `data/siteless.json` on your computer, including the key. That folder is ignored by git.
+Everything is in the `.siteless` folder in your home folder, including the key: `siteless.json` has leads, call history and settings, `searches.json` has your last 30 result lists. It stays there if you delete or re-download the app. Set `DATA_DIR` to use another folder.
 
 For leads found with the Google API, only the place ID is saved with your own notes, because the API's terms do not allow keeping the rest. Their details are loaded live. Leads from the other sources are saved in full and appear in the CSV.
 
